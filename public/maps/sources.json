@@ -1,0 +1,30 @@
+{
+  "verifiedOn": "2026-11-22",
+  "coordinateSource": {
+    "name": "DC Master Address Repository, Address Points",
+    "layer": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Location_WebMercator/MapServer/0",
+    "match": "Exact street number, street name, street type, and quadrant. MAR IDs accompany the coordinates in geography.ts."
+  },
+  "basemap": {
+    "credit": "Government of the District of Columbia, DC GIS",
+    "projection": "Linear longitude/latitude across west -77.075, east -76.971, south 38.888 and north 38.950",
+    "layers": {
+      "streets": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_APPS/DDOT_TOPS/MapServer/5",
+      "localParks": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Recreation_WebMercator/MapServer/9",
+      "nationalParks": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Recreation_WebMercator/MapServer/10",
+      "water": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Environment_Water_WebMercator/MapServer/24",
+      "neighborhoodLabelPoints": "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Administrative_Other_Boundaries_WebMercator/MapServer/18"
+    }
+  },
+  "neighborhoodReferences": {
+    "Daru, Queen’s English, Dauphine’s, Menya Hosaki": "https://washington.org/visit-dc/bib-gourmand-michelin-guide-restaurants-washington-dc",
+    "The Red Hen": "https://theredhendc.com/about/",
+    "Lapis": "https://www.lapisdc.com/contact",
+    "Toki Underground": "https://hstreet.org/directory/toki-underground/",
+    "Maketto": "https://maketto1351.com/restaurant/",
+    "Sababa": "https://www.knightsbridgerestaurantgroup.com/locations-1",
+    "Ellē": "https://washington.org/places-to-eat/columbia-heights-washington-dc",
+    "La Tejana": "https://www.latejanadc.com/",
+    "Zaytinya": "https://washington.org/places-to-eat/penn-quarter-chinatown-washington-dc"
+  }
+}
