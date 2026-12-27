@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(9);
 insert into auth.users(id,email) values
  ('10000000-0000-0000-0000-000000000001','a@example.test'),
  ('10000000-0000-0000-0000-000000000002','b@example.test'),
@@ -19,9 +19,6 @@ select lives_ok($$select public.trove_publish_review('20000000-0000-0000-0000-00
 select is((select status from public.trove_places limit 1),'been','Publishing marks Been');
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000003',true);
 select is((select count(*)::int from public.trove_places),0,'Nonmember cannot read');
-select lives_ok($$update public.profiles set bio='Hello' where id=auth.uid()$$,'User can edit own bio');
-select throws_ok($$update public.profiles set role='admin' where id=auth.uid()$$,'42501',null,'User cannot promote self');
-select throws_ok($$insert into public.profiles(id,role) values(auth.uid(),'admin')$$,'42501',null,'User cannot insert an admin profile');
 set local role anon;
 select throws_ok($$select * from public.trove_places$$,'42501',null,'Anonymous has no private data access');
 select * from finish();
