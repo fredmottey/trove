@@ -18,6 +18,7 @@ import {
   locality,
 } from "./discovery";
 import { geographyForPlace, mapSourceUrl } from "./geography";
+import { isIOS } from "./target";
 import type { Place } from "./model";
 import {
   RestaurantCard,
@@ -184,7 +185,7 @@ export function Browse({
   ).sort();
   return (
     <>
-      {explore && hero ? (
+      {!isIOS && explore && hero ? (
         <section className="field-cover">
           <div className="cover-copy">
             <p className="eyebrow">
@@ -373,7 +374,12 @@ export function Browse({
             <LayoutGrid size={15} />
             List
           </button>
-          <button aria-pressed={map} onClick={() => set("view", "map")}>
+          <button
+            aria-pressed={map}
+            onClick={() =>
+              actions.ios ? actions.ios.openMap(visible) : set("view", "map")
+            }
+          >
             <Map size={15} />
             Map
           </button>
@@ -388,7 +394,9 @@ export function Browse({
           {active ? (
             <button onClick={clear}>Show all places</button>
           ) : (
-            <Link to="/">Explore restaurants</Link>
+            <Link to={actions.ios ? "/add-review" : "/"}>
+              {actions.ios ? "Add your first place" : "Explore restaurants"}
+            </Link>
           )}
         </div>
       ) : map ? (

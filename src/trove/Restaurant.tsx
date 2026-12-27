@@ -7,7 +7,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { locality, localDate } from "./discovery";
 import { PlaceRatings, RatingBreakdown } from "./Ratings";
 import { type Place, type Run, type Review } from "./model";
@@ -15,12 +15,19 @@ import { licenseUrls, photoForPlace } from "./photos";
 import { starterPlaces } from "./seeds";
 import { diners, type Social } from "./social";
 import { geographyForPlace } from "./geography";
+import { isIOS } from "./target";
 
 export type PlaceActions = {
   run: Run;
   busy: boolean;
   social?: Social;
   collect?: (id: string) => Promise<void>;
+  // Supplied only by the iOS app, which reads live details from Apple Maps.
+  ios?: {
+    openMap: (places: Place[]) => void;
+    directions: (place: Place) => string;
+    details: (place: Place) => ReactNode;
+  };
 };
 
 export function RestaurantPhoto({
@@ -174,7 +181,9 @@ export function RestaurantDetail({
       </div>
     );
   const saved = p.saved !== false;
-  const seed = starterPlaces().find((s) => s.seed_key === p.seed_key);
+  const seed = isIOS
+    ? undefined
+    : starterPlaces().find((s) => s.seed_key === p.seed_key);
   const photo = photoForPlace(p);
   const geo = geographyForPlace(p);
   const reviews =
@@ -183,7 +192,7 @@ export function RestaurantDetail({
   return (
     <section className="detail-page">
       <Link className="back-link" to="/">
-        Explore restaurants
+        {actions.ios ? "My places" : "Explore restaurants"}
       </Link>
       <div className="detail-cover">
         <RestaurantPhoto place={p} eager />
@@ -201,7 +210,10 @@ export function RestaurantDetail({
         </div>
         <a
           className="secondary-link"
-          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + p.location)}`}
+          href={
+            actions.ios?.directions(p) ??
+            `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + p.location)}`
+          }
           target="_blank"
           rel="noreferrer"
         >
@@ -341,13 +353,16 @@ export function RestaurantDetail({
           )}
           {reviews.map((a) => (
             <section className="detail-panel" key={a.who}>
-              <h2>{diners.find((d) => d.id === a.who)?.name}’s review</h2>
+              <h2>
+                {!isIOS && diners.find((d) => d.id === a.who)?.name}’s review
+              </h2>
               <ReviewContent review={a.place.review!} />
             </section>
           ))}
         </div>
         <aside className="detail-panel source-panel">
           <h2>Restaurant details</h2>
+          {actions.ios?.details(p)}
           <dl>
             <dt>City / region</dt>
             <dd>
@@ -365,6 +380,8 @@ export function RestaurantDetail({
                   <p>{seed.recognition}</p>
                   <p>Verified {seed.verified_on}</p>
                 </>
+              ) : p.provider_place_id ? (
+                "Matched in Apple Maps"
               ) : (
                 "Manually added · Unverified"
               )}
@@ -415,7 +432,7 @@ export function RestaurantDetail({
                 </dd>
               </>
             )}
-            {!geo && (
+            {!geo && !actions.ios && (
               <>
                 <dt>Map location</dt>
                 <dd>Coordinates unavailable</dd>

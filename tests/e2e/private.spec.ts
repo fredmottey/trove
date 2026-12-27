@@ -5,6 +5,7 @@ test("invited member has durable private places", async ({ page }) => {
     "Requires disposable local Supabase credentials.",
   );
   await page.goto("/profile");
+  await page.getByRole("button", { name: "Use a password instead" }).click();
   await page
     .getByLabel("Email", { exact: true })
     .fill(process.env.TROVE_TEST_EMAIL!);
@@ -32,4 +33,42 @@ test("invited member has durable private places", async ({ page }) => {
   page.once("dialog", (d) => d.accept());
   await card.getByRole("button", { name: "Delete place" }).click();
   await expect(card).toHaveCount(0);
+});
+
+// Real sign-up against local Supabase. The code is read from Mailpit, the local
+// inbox that `supabase start` provides.
+test("a new person signs up by code and deletes the account", async ({
+  page,
+  request,
+}, info) => {
+  test.skip(
+    !process.env.TROVE_TEST_EMAIL,
+    "Requires disposable local Supabase credentials.",
+  );
+  const email = `new-${info.project.name}-${Date.now()}@example.test`;
+  await page.goto("/profile");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  const inbox = "http://127.0.0.1:54324/api/v1";
+  let code = "";
+  await expect
+    .poll(async () => {
+      const found = await request.get(
+        `${inbox}/search?query=${encodeURIComponent(`to:${email}`)}`,
+      );
+      const id = (await found.json()).messages?.[0]?.ID;
+      if (!id) return "";
+      const mail = await (await request.get(`${inbox}/message/${id}`)).json();
+      code = /\b\d{6}\b/.exec(mail.Text)?.[0] ?? "";
+      return code;
+    })
+    .not.toBe("");
+  await page.getByLabel("Code from your email").fill(code);
+  await page.getByRole("button", { name: "Confirm code" }).click();
+  await expect(page.getByText("Signed in", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await page.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(
+    page.getByRole("button", { name: "Email me a code" }),
+  ).toBeVisible();
 });
