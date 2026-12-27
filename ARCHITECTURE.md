@@ -25,4 +25,14 @@ GitHub Actions runs lint, type checks, unit, database and browser tests on pull 
 
 Private end-to-end and pgTAP tests need Docker, so they usually run in CI. Embedded PostgreSQL tests stub the Auth identity helper; they do not establish hosted Auth/API correctness.
 
-The demo includes a DC map and simulated friends. The iOS app (Instagram capture, live restaurant search, open accounts) is specified in `docs/ios-v1/PLAN.md`. Photo uploads and hosted social features remain outside the current scope.
+## iOS app
+
+`src/App.tsx` picks a shell at build time: `Trove.tsx` for the web, `IosApp.tsx` for the app. Both use the same `Library`, forms and filters.
+
+- **Share extension** (`ios/App/ShareExtension`) writes each shared link to its own file in the App Group. It has no login and no network access.
+- **Import** (`src/trove/imports.ts`, `Import.tsx`): the app copies captures into `trove_imports`, and removes each file only after the database confirms it. `trove_confirm_import` turns one into a saved place; the capture ID makes retries safe.
+- **TroveKit** (`ios/App/TroveKit`) holds link cleaning, the capture store, Apple Maps search and the map screen. `TroveNativePlugin.swift` only translates between it and `src/trove/native.ts`.
+- **Apple data** is shown live. Only the Place ID and the user's typed text are saved.
+- **Sessions** are stored in the Keychain.
+
+Photo uploads and hosted social features remain outside the current scope.

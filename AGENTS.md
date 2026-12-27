@@ -21,4 +21,5 @@ For product implementation, also read `PRD.md`: it describes the intended MVP, n
 - Preserve mobile navigation below 768px and desktop sidebar/grid behavior. UI styling is scoped to `src/trove/trove.css`.
 - Hosted database already contains other data. Migrations are additive and namespaced `trove_*`; inspect remote state before applying. Never reset a hosted database or change shared Auth settings incidentally.
 - Repository and `origin`: `https://github.com/fredmottey/trove.git`. Preserve upstream history when integrating local changes.
+- iOS: read `docs/ios-v1/PLAN.md` first. Never store Apple map data beyond the Place ID, fetch shared links, or edit `ios/App/CapApp-SPM/Package.swift` by hand.
 - Use Node 22 and standard `npm ci`. Run lint, typecheck, unit/integration tests and build. Run the two-width Playwright smoke for user-flow changes and local database tests for SQL/policy changes. See deployment guide for Docker requirements.

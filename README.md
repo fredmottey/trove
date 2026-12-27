@@ -18,6 +18,15 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for GitHub Actions CI, database migrations, i
 
 Source: [fredmottey/trove](https://github.com/fredmottey/trove). Built with Vite, React, TypeScript, Tailwind CSS, shadcn/ui, and Supabase. GitHub Actions verifies changes and deploys through Vercel.
 
-## Native wrapper
+## iOS app
 
-Capacitor uses app ID `dev.fredmottey.trove` and loads the bundled `dist/` directory. Build the frontend before generating or syncing native projects. Native platform directories are not checked in.
+The iPhone app is in `ios/`. It uses app ID `dev.fredmottey.trove` and requires iOS 18 and Xcode 26 or later. Set the two `VITE_SUPABASE_*` values in `.env.local`, then:
+
+```sh
+npm run ios:build      # build the iOS version of the web app and copy it in
+npm run ios:open       # open Xcode
+npm run test:e2e:ios   # app screens in Chromium with fake native and backend responses
+npm run test:swift     # capture, link and search logic
+```
+
+See [the plan](docs/ios-v1/PLAN.md) and [what has been verified](docs/ios-v1/verification.md).

@@ -1,6 +1,6 @@
 # Trove iOS v1: agent execution plan
 
-Prepared 2026-12-26. Status: draft, awaiting Fred's approval of section 2.
+Prepared 2026-12-26. Approved and built the same day through T10. Current state and remaining checks: [verification.md](verification.md).
 
 **Goal:** an iPhone app on TestFlight, then the App Store, where a person can sign up, share a restaurant post from Instagram, confirm the restaurant, find it on a list or map, mark it Want to go or Been, and rate it.
 
@@ -21,6 +21,8 @@ Prepared 2026-12-26. Status: draft, awaiting Fred's approval of section 2.
 
 ```sh
 npm run lint && npm run typecheck && npm test && npm run build
+npm run test:e2e && npm run test:e2e:ios
+npm run test:swift   # needs a working Xcode
 ```
 
 Baseline on 2026-12-26: 10 of 10 tests pass, typecheck is clean, lint has 0 errors and 8 existing warnings. `npm run build`, Playwright and `test:db` were not run for this baseline.
@@ -80,7 +82,7 @@ New table `trove_imports`:
 Functions:
 
 - `trove_join()`: adds the signed-in user to `trove_members`; safe to repeat.
-- `trove_confirm_import(p_import_id uuid, p_place jsonb) returns uuid`: in one transaction, creates the place or finds the existing one by provider ID, marks the import `saved`, and returns the place ID. Repeating it returns the same ID. It never overwrites an existing note, status or review.
+- `trove_confirm_import(p_import_id uuid, p_place jsonb) returns uuid`: in one transaction, creates the place or finds the existing one by provider ID, marks the import `saved`, and returns the place ID. Repeating it returns the same ID. If the import row does not exist yet, it is created, so adding without a link uses the same safe path (`source_url` may then be empty). It never overwrites an existing note, status or review.
 - `trove_delete_account()`: deletes only `auth.uid()` from `auth.users`; cascades remove the rest.
 
 `trove_join` and `trove_delete_account` need `security definer`, `set search_path = ''`, no caller-supplied user ID, and execute rights for `authenticated` only. `trove_confirm_import` uses `security invoker`.
@@ -159,7 +161,7 @@ The extension never holds a login token and never uses the network.
 
 - **Depends on:** T01. **Features:** F01, F02, F03.
 - **Owns:** one new file in `supabase/migrations/`, `supabase/tests/`, `tests/database.test.ts`, `supabase/config.toml`, `scripts/test-local-env.mjs`.
-- **Do:** implement C1. Enable sign-up and email confirmation locally so tests match the hosted setup. The `profiles.role` self-promotion hole is already closed by `20261226000100_protect_profile_role.sql`; keep its tests passing.
+- **Do:** implement C1. Enable sign-up and email confirmation locally so tests match the hosted setup. `20261226000100_protect_profile_role.sql` stops users from changing `profiles.role` wherever that table exists. The Supabase CLI skips the original profile migration because of its file name, so CLI-built databases have no `profiles` table.
 - **Accept:**
   - User A cannot read, change, confirm or link User B's imports or places.
   - Confirming twice creates one place and preserves its note and review.
@@ -202,7 +204,7 @@ The extension never holds a login token and never uses the network.
 - **Depends on:** T06; H5 to close. **Feature:** F02.
 - **Owns:** `ios/` share extension and capture store.
 - **Do:** implement the native half of C3. Accept URLs and plain text, extracting the first HTTPS link from text. Remove known tracking parameters but preserve the post path. Show "Saved to Trove. Open the app to finish." and close. In debug builds only, show the received type identifiers and values, for H5.
-- **Accept:** works from Safari in the simulator with the app closed; two quick shares yield two captures; cancel stores nothing; acknowledged captures disappear and others survive a force quit; H5 results are written to `docs/ios-v1/instagram-payload.md` with account names removed.
+- **Accept:** works from Safari in the simulator with the app closed; two quick shares yield two captures; Undo removes the capture; acknowledged captures disappear and others survive a force quit; H5 results are written to `docs/ios-v1/instagram-payload.md` with account names removed.
 
 ### T08. Import inbox and confirmation
 
