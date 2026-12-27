@@ -36,14 +36,20 @@ public struct MapScreen: View {
 
     public var body: some View {
         NavigationStack {
-            Map(selection: $selected) {
+            // The minimum distance keeps a single pin from opening at rooftop level.
+            Map(initialPosition: .automatic, bounds: MapCameraBounds(minimumDistance: 600), selection: $selected) {
                 ForEach(pins) { pin in
                     Marker(pin.place.title, systemImage: "fork.knife", coordinate: pin.item.placemark.coordinate)
                         .tag(pin.id)
                 }
             }
-            .safeAreaInset(edge: .bottom) { footer }
+            .safeAreaInset(edge: .bottom) {
+                if loading || missing > 0 || selected != nil { footer }
+            }
             .navigationTitle("My places")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { close(nil) }
