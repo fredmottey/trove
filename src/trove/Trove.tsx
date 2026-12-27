@@ -1,4 +1,5 @@
 import Auth from "@/pages/Auth";
+import { ZodError } from "zod";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -7,6 +8,7 @@ import {
   Route,
   Routes,
   useNavigate,
+  useLocation,
   useParams,
 } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
@@ -18,20 +20,28 @@ import {
   Plus,
   Settings,
   Utensils,
+  Users,
 } from "lucide-react";
-import { demoLibrary } from "./demo";
+import { DEMO_KEY, demoLibrary, type DemoLibrary } from "./demo";
 import { privateLibrary, supabase } from "./supabase";
 import {
   dimensions,
-  filterPlaces,
+  ratingNames,
   placeSchema,
   reviewSchema,
   type Library,
+  type Run,
   type Place,
   type PlaceInput,
   type Review,
 } from "./model";
-import { photoForPlace } from "./photos";
+import { Browse } from "./Browse";
+import { RatingBreakdown } from "./Ratings";
+import { RestaurantDetail } from "./Restaurant";
+import { Suggest } from "./Suggest";
+import { Friends } from "./Friends";
+import { diners } from "./social";
+import { catalog, normalize } from "./discovery";
 import "./trove.css";
 
 const blank: PlaceInput = {
@@ -51,9 +61,11 @@ const blankReview: Review = {
   vibe: null,
 };
 const message = (error: unknown) =>
-  error instanceof Error
-    ? error.message
-    : "Something went wrong. Please try again.";
+  error instanceof ZodError
+    ? error.issues.map((issue) => issue.message).join(" ")
+    : error instanceof Error
+      ? error.message
+      : "Something went wrong. Please try again.";
 export default function Trove() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!supabase);
@@ -81,14 +93,31 @@ export default function Trove() {
       data.subscription.unsubscribe();
     };
   }, [cache]);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  }, [pathname]);
   const owner = session?.user.id;
   const library = useMemo(
     () => (owner ? privateLibrary(owner) : demoLibrary(window.localStorage)),
     [owner],
   );
+  const demo = !owner ? (library as DemoLibrary) : undefined;
+  useEffect(() => {
+    if (!demo) return;
+    const refresh = (event: StorageEvent) => {
+      if (!event.key || event.key === DEMO_KEY)
+        void cache.invalidateQueries({ queryKey: ["places", "demo"] });
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [cache, demo]);
   const query = useQuery({
     queryKey: ["places", owner ?? "demo"],
-    queryFn: () => library.list(),
+    queryFn: async () => ({
+      rows: await library.list(),
+      social: demo?.social(),
+    }),
     enabled: authReady,
     retry: false,
   });
@@ -100,11 +129,21 @@ export default function Trove() {
   const run = async (fn: (lib: Library) => Promise<void>) => {
     await mutation.mutateAsync(fn);
   };
-  const places = query.data ?? [];
+  const rows = query.data?.rows ?? [];
+  const places = rows.filter((p) => p.saved !== false);
+  const social = query.data?.social;
+  const directory = catalog(rows, social);
+  const actions = {
+    social,
+    run,
+    busy: mutation.isPending,
+    collect: demo ? (id: string) => run(() => demo.collect(id)) : undefined,
+  };
   const nav = [
     ["/", "Explore", Compass],
     ["/map", "My places", Bookmark],
     ["/add-review", "Add a place", Plus],
+    ...(!owner ? [["/friends", "Friends", Users] as const] : []),
     ["/profile", "Your space", Settings],
   ] as const;
   return (
@@ -113,7 +152,7 @@ export default function Trove() {
         <Link to="/" className="trove-logo">
           <Utensils size={23} /> trove<span>·</span>
         </Link>
-        <p className="side-caption">Good places. Worth keeping.</p>
+        <p className="side-caption">Restaurant field guide</p>
         <nav aria-label="Main navigation">
           {nav.map(([to, label, Icon]) => (
             <NavLink key={to} to={to} end>
@@ -125,7 +164,7 @@ export default function Trove() {
         <div className="sidebar-bottom">
           <MapPin size={18} />
           <div>
-            Made for your next meal<small>Starting in Washington, DC</small>
+            Washington, DC<small>District of Columbia</small>
           </div>
         </div>
       </aside>
@@ -138,17 +177,18 @@ export default function Trove() {
             <MapPin size={15} /> Washington, DC
           </span>
           <Link to="/profile" className="mode-pill">
-            {owner ? "Private library" : "Interactive demo"}{" "}
+            {owner
+              ? "Private library"
+              : `Demo · ${diners.find((d) => d.id === social?.active)?.name ?? "Alex"}`}{" "}
             <ArrowUpRight size={14} />
           </Link>
         </header>
         <main>
-          <div className="demo-notice">
-            {owner
-              ? "Your private library · Only you can see your places and reviews."
-              : "Make yourself at home. Try the demo — changes stay in this browser."}
-            {!owner && <Link to="/profile">Private library →</Link>}
-          </div>
+          {owner && (
+            <div className="demo-notice">
+              Your private library · Only you can see your places and reviews.
+            </div>
+          )}
           {authError && (
             <p role="alert" className="error">
               {authError}
@@ -173,40 +213,85 @@ export default function Trove() {
               )}
             </div>
           ) : (
-            <Routes>
+            <Routes key={owner ?? social?.active}>
               <Route path="/auth" element={<Auth />} />
               <Route
                 path="/"
                 element={
-                  <LibraryPage
-                    places={places}
+                  <Browse
+                    key="explore"
+                    places={directory}
+                    actions={actions}
                     explore
-                    run={run}
-                    busy={mutation.isPending}
                   />
                 }
               />
               <Route
                 path="/map"
                 element={
-                  <LibraryPage
-                    places={places}
-                    run={run}
-                    busy={mutation.isPending}
+                  <Browse
+                    key="saved"
+                    places={directory}
+                    actions={actions}
+                    explore={false}
+                  />
+                }
+              />
+              <Route
+                path="/suggest"
+                element={<Suggest places={directory} actions={actions} />}
+              />
+              {demo && social && (
+                <Route
+                  path="/friends"
+                  element={
+                    <Friends
+                      places={directory}
+                      social={social}
+                      actions={actions}
+                      connect={(id, action) =>
+                        run(() => demo.connect(id, action))
+                      }
+                      switchDiner={(id) => run(() => demo.switchDiner(id))}
+                    />
+                  }
+                />
+              )}
+              <Route
+                path="/places/:id"
+                element={
+                  <RestaurantDetail
+                    places={directory}
+                    actions={actions}
+                    social={social}
                   />
                 }
               />
               <Route
                 path="/add-review"
-                element={<PlaceForm key={`new-${owner}`} run={run} />}
+                element={
+                  <PlaceForm
+                    key={`new-${owner}`}
+                    run={run}
+                    demo={!!demo}
+                    places={directory}
+                  />
+                }
               />
               <Route
                 path="/places/:id/edit"
-                element={<EditPlace places={places} run={run} />}
+                element={<EditPlace places={places} run={run} demo={!!demo} />}
               />
               <Route
                 path="/places/:id/review"
-                element={<ReviewForm places={places} run={run} />}
+                element={
+                  <ReviewForm
+                    key={pathname}
+                    places={rows}
+                    run={run}
+                    demo={!!demo}
+                  />
+                }
               />
               <Route
                 path="/profile"
@@ -260,287 +345,56 @@ export default function Trove() {
     </div>
   );
 }
-type Run = (fn: (lib: Library) => Promise<void>) => Promise<void>;
-function LibraryPage({
+function EditPlace({
   places,
-  explore = false,
   run,
-  busy,
+  demo,
 }: {
   places: Place[];
-  explore?: boolean;
   run: Run;
-  busy: boolean;
+  demo: boolean;
 }) {
-  const [search, setSearch] = useState("");
-  const [cuisine, setCuisine] = useState("");
-  const [status, setStatus] = useState("");
-  const [tag, setTag] = useState("");
-  const filtered = filterPlaces(places, { search, cuisine, status, tag });
-  return (
-    <>
-      <section className="hero">
-        <div>
-          <p className="eyebrow">
-            {explore ? "THE DISTRICT, ON YOUR LIST" : "YOUR LITTLE BLACK BOOK"}
-          </p>
-          <h1>
-            {explore ? (
-              <>
-                Your next <em>great bite.</em>
-              </>
-            ) : (
-              "Places worth keeping."
-            )}
-          </h1>
-          <p>
-            {explore
-              ? "A dozen DC discoveries to get you started. Find a favorite, make a note, and start your own collection."
-              : "All your discoveries in one place. A little less scrolling, a little more going."}
-          </p>
-          <Link to="/add-review" className="primary-link">
-            <Plus size={17} /> Save a new place
-          </Link>
-        </div>
-        <div className="hero-stamp">
-          <Utensils size={36} />
-          <strong>DC</strong>
-          <span>A GOOD PLACE TO START</span>
-        </div>
-      </section>
-      <div className="collection-bar">
-        <div>
-          <span className="eyebrow">
-            {explore ? "THE STARTER COLLECTION" : "YOUR COLLECTION"}
-          </span>
-          <h2>
-            {explore ? "Washington, well discovered" : "My places"}{" "}
-            <span>{places.length}</span>
-          </h2>
-        </div>
-        <div className="collection-stats">
-          <strong>
-            {places.filter((p) => p.status === "been").length}
-            <small>been there</small>
-          </strong>
-          <strong>
-            {places.filter((p) => p.status === "want").length}
-            <small>on the list</small>
-          </strong>
-        </div>
-      </div>
-      <section className="filter-bar" aria-label="Filter places">
-        <label className="search-field">
-          Search places
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Restaurant or location"
-          />
-        </label>
-        <label>
-          Cuisine
-          <select value={cuisine} onChange={(e) => setCuisine(e.target.value)}>
-            <option value="">All cuisines</option>
-            {[...new Set(places.map((p) => p.cuisine))]
-              .filter(Boolean)
-              .sort()
-              .map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-          </select>
-        </label>
-        <label>
-          Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">All places</option>
-            <option value="want">Want to go</option>
-            <option value="been">Been there</option>
-          </select>
-        </label>
-        <label>
-          Tag
-          <input
-            value={tag}
-            onChange={(e) => setTag(e.target.value)}
-            placeholder="Any tag"
-          />
-        </label>
-        <button
-          className="quiet"
-          onClick={() => {
-            setSearch("");
-            setCuisine("");
-            setStatus("");
-            setTag("");
-          }}
-        >
-          Clear filters
-        </button>
-      </section>
-      <p className="result-count" aria-live="polite">
-        {filtered.length} places to explore
-      </p>
-      <div className="place-grid">
-        {filtered.map((p, i) => (
-          <article className="place-card" key={p.id} aria-label={p.name}>
-            <RestaurantImage place={p} index={i} />
-            <div className="card-content">
-              <div className="card-meta">
-                <span>{p.cuisine || "Restaurant"}</span>
-                <span
-                  className={p.status === "been" ? "status been" : "status"}
-                >
-                  {p.status === "been" ? "Been there" : "Want to go"}
-                </span>
-              </div>
-              <h3>{p.name}</h3>
-              <p className="card-location">
-                <MapPin size={14} />
-                {p.location}
-              </p>
-              {p.recognition && (
-                <a
-                  className="recognition"
-                  href={p.source_url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {p.recognition} ↗<small>Verified {p.verified_on}</small>
-                </a>
-              )}
-              {p.note && <p className="personal-note">{p.note}</p>}
-              {p.tags.length > 0 && (
-                <div className="tags">
-                  {p.tags.map((t) => (
-                    <span key={t}>{t}</span>
-                  ))}
-                </div>
-              )}
-              {p.review && (
-                <div className="review-preview">
-                  <strong>Your review</strong>
-                  <p>{p.review.text}</p>
-                  <div>
-                    {dimensions
-                      .filter((d) => p.review[d] !== null)
-                      .map((d) => (
-                        <span key={d}>
-                          {d} {p.review[d]}/5{" "}
-                        </span>
-                      ))}
-                  </div>
-                  <button
-                    className="quiet"
-                    disabled={busy}
-                    onClick={() =>
-                      run((l) => l.review(p.id, null)).catch(() => {})
-                    }
-                  >
-                    Delete review
-                  </button>
-                </div>
-              )}
-              <div className="card-actions">
-                <Link to={`/places/${p.id}/review`}>
-                  {p.review ? "Edit review" : "Write a review"}{" "}
-                  <ArrowUpRight size={14} />
-                </Link>
-                <Link to={`/places/${p.id}/edit`}>Edit place</Link>
-              </div>
-              <div className="card-tools">
-                <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${p.location}`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Directions ↗
-                </a>
-                {p.source_url && !p.recognition && (
-                  <a href={p.source_url} target="_blank" rel="noreferrer">
-                    Source ↗
-                  </a>
-                )}
-                <button
-                  className="quiet"
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm(`Delete ${p.name} and its review?`))
-                      run((l) => l.remove(p.id)).catch(() => {});
-                  }}
-                >
-                  Delete place
-                </button>
-              </div>
-            </div>
-          </article>
-        ))}
-      </div>
-      {!filtered.length && (
-        <div className="empty">
-          <h3>No places here yet.</h3>
-          <p>Try clearing your filters or save a new discovery.</p>
-          <Link to="/add-review">Add a place →</Link>
-        </div>
-      )}
-    </>
-  );
-}
-function RestaurantImage({ place, index }: { place: Place; index: number }) {
-  const photo = photoForPlace(place);
-  const [failed, setFailed] = useState(false);
-  return (
-    <div
-      className={`card-art art-${index % 4}${photo && !failed ? " has-photo" : ""}`}
-    >
-      {photo && !failed ? (
-        <>
-          <img
-            src={photo.src}
-            alt={`${place.name} restaurant photo`}
-            width={1000}
-            height={700}
-            loading={index < 3 ? "eager" : "lazy"}
-            decoding="async"
-            onError={() => setFailed(true)}
-          />
-          <a
-            className="photo-credit"
-            href={photo.sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Photo source for ${place.name}: MICHELIN Guide`}
-          >
-            Photo via MICHELIN ↗
-          </a>
-        </>
-      ) : (
-        <>
-          <Utensils size={52} aria-hidden="true" />
-          <span className="art-number" aria-hidden="true">
-            {String(index + 1).padStart(2, "0")}
-          </span>
-        </>
-      )}
-      <span className="photo-cuisine">{place.cuisine || "Your discovery"}</span>
-    </div>
-  );
-}
-
-function EditPlace({ places, run }: { places: Place[]; run: Run }) {
   const { id } = useParams();
   const place = places.find((p) => p.id === id);
   return place ? (
-    <PlaceForm key={place.id} place={place} run={run} />
+    <PlaceForm
+      key={place.id}
+      place={place}
+      places={places}
+      run={run}
+      demo={demo}
+    />
   ) : (
     <p>
       Place not found. <Link to="/">Back to library</Link>
     </p>
   );
 }
-function PlaceForm({ place, run }: { place?: Place; run: Run }) {
+function PlaceForm({
+  place,
+  run,
+  places,
+  demo,
+}: {
+  place?: Place;
+  run: Run;
+  places: Place[];
+  demo: boolean;
+}) {
   const [value, setValue] = useState<PlaceInput>(place ?? blank);
+  const [collections, setCollections] = useState(
+    place?.collections?.join(", ") ?? "",
+  );
+  const [match, setMatch] = useState<Place>();
+  const suggestions =
+    !place && demo && !match && normalize(value.name).length > 1
+      ? places
+          .filter((p) => normalize(p.name).includes(normalize(value.name)))
+          .slice(0, 5)
+      : [];
+  const collectionNames = Array.from(
+    new Set(places.flatMap((p) => p.collections ?? [])),
+  );
   const [tags, setTags] = useState(place?.tags.join(", ") ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -554,6 +408,19 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
     try {
       const input = placeSchema.parse({
         ...value,
+        ...(demo
+          ? {
+              collections: Array.from(
+                new Map(
+                  collections
+                    .split(",")
+                    .map((c) => c.trim())
+                    .filter(Boolean)
+                    .map((c) => [c.toLowerCase(), c]),
+                ).values(),
+              ),
+            }
+          : {}),
         tags: [
           ...new Set(
             tags
@@ -563,7 +430,11 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
           ),
         ],
       });
-      await run((l) => l.save(input, place?.id));
+      await run((l) =>
+        match
+          ? (l as DemoLibrary).collect(match.id, input)
+          : l.save(input, place?.id),
+      );
       navigate("/map");
     } catch (err) {
       setError(message(err));
@@ -573,9 +444,56 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
   }
   return (
     <section className="editor">
-      <p className="eyebrow">A FUTURE FAVORITE</p>
+      <p className="eyebrow">Personal library</p>
       <h1>{place ? "Edit your place" : "Save a discovery."}</h1>
       <p>Found it on Instagram? Keep the link and add the details here.</p>
+      {suggestions.length > 0 && (
+        <section className="match-panel">
+          <h2>Match a restaurant</h2>
+          <p>
+            Choose the branch you found, or keep entering a new place below.
+          </p>
+          {suggestions.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                setMatch(p);
+                setValue({
+                  ...p,
+                  source_url: value.source_url || p.source_url,
+                  note: [p.note, value.note].filter(Boolean).join("\n"),
+                  status: value.status === "been" ? "been" : p.status,
+                });
+                setTags([...(p.tags ?? []), tags].filter(Boolean).join(", "));
+                setCollections(
+                  [...(p.collections ?? []), collections]
+                    .filter(Boolean)
+                    .join(", "),
+                );
+              }}
+            >
+              {p.name} · {p.location}
+            </button>
+          ))}
+        </section>
+      )}
+      {match && (
+        <p className="match-panel">
+          Matched {match.name} · {match.location}{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setMatch(undefined);
+              setValue(blank);
+              setTags("");
+              setCollections("");
+            }}
+          >
+            Choose a different place
+          </button>
+        </p>
+      )}
       <form onSubmit={submit}>
         <div className="form-grid">
           <label>
@@ -583,6 +501,7 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
             <input
               required
               maxLength={150}
+              readOnly={!!match || (demo && !!place?.seed_key)}
               value={value.name}
               onChange={(e) => update("name", e.target.value)}
             />
@@ -592,6 +511,7 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
             <input
               required
               maxLength={300}
+              readOnly={!!match || (demo && !!place?.seed_key)}
               value={value.location}
               onChange={(e) => update("location", e.target.value)}
             />
@@ -600,6 +520,7 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
             Cuisine
             <input
               maxLength={80}
+              readOnly={!!match || (demo && !!place?.seed_key)}
               value={value.cuisine}
               onChange={(e) => update("cuisine", e.target.value)}
             />
@@ -615,6 +536,28 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
             </select>
           </label>
         </div>
+        {demo && !place?.seed_key && !match?.seed_key && (
+          <div className="form-grid">
+            <label>
+              City
+              <input
+                maxLength={100}
+                placeholder="Washington"
+                value={value.city ?? ""}
+                onChange={(e) => update("city", e.target.value)}
+              />
+            </label>
+            <label>
+              Region or state
+              <input
+                maxLength={100}
+                placeholder="DC"
+                value={value.region ?? ""}
+                onChange={(e) => update("region", e.target.value)}
+              />
+            </label>
+          </div>
+        )}
         <label>
           Source link (optional)
           <input
@@ -628,6 +571,59 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
           Tags, separated by commas
           <input value={tags} onChange={(e) => setTags(e.target.value)} />
         </label>
+        {demo && (
+          <>
+            <label>
+              Collections, separated by commas
+              <input
+                maxLength={1200}
+                value={collections}
+                onChange={(e) => setCollections(e.target.value)}
+                placeholder="Date night, Weekend brunch"
+              />
+            </label>
+            {collectionNames.length > 0 && (
+              <div className="collection-options">
+                {collectionNames.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => {
+                      const list = collections
+                        .split(",")
+                        .map((t) => t.trim())
+                        .filter(Boolean);
+                      setCollections(
+                        (list.includes(c)
+                          ? list.filter((t) => t !== c)
+                          : [...list, c]
+                        ).join(", "),
+                      );
+                    }}
+                    aria-pressed={collections
+                      .split(",")
+                      .map((t) => t.trim())
+                      .includes(c)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            )}
+            <label>
+              Save visibility
+              <select
+                value={value.friends ? "friends" : "private"}
+                onChange={(e) =>
+                  setValue({ ...value, friends: e.target.value === "friends" })
+                }
+              >
+                <option value="private">Private</option>
+                <option value="friends">Demo friends</option>
+              </select>
+            </label>
+          </>
+        )}
         <label>
           Private note
           <textarea
@@ -652,7 +648,15 @@ function PlaceForm({ place, run }: { place?: Place; run: Run }) {
     </section>
   );
 }
-function ReviewForm({ places, run }: { places: Place[]; run: Run }) {
+function ReviewForm({
+  places,
+  run,
+  demo,
+}: {
+  places: Place[];
+  run: Run;
+  demo: boolean;
+}) {
   const { id } = useParams();
   const place = places.find((p) => p.id === id);
   const [value, setValue] = useState<Review>(place?.review ?? blankReview);
@@ -690,9 +694,9 @@ function ReviewForm({ places, run }: { places: Place[]; run: Run }) {
         <div className="form-grid">
           {dimensions.map((d) => (
             <label className="capitalize" key={d}>
-              {d}
+              {ratingNames[d]}
               <select
-                aria-label={d}
+                aria-label={ratingNames[d]}
                 value={value[d] ?? ""}
                 onChange={(e) =>
                   setValue((v) => ({
@@ -712,6 +716,7 @@ function ReviewForm({ places, run }: { places: Place[]; run: Run }) {
             </label>
           ))}
         </div>
+        <RatingBreakdown reviews={[value]} label="Your review preview" />
         <label>
           Your review
           <textarea
@@ -720,6 +725,54 @@ function ReviewForm({ places, run }: { places: Place[]; run: Run }) {
             onChange={(e) => setValue((v) => ({ ...v, text: e.target.value }))}
           />
         </label>
+        {demo && (
+          <>
+            <div className="form-grid">
+              <label>
+                Best time to go
+                <input
+                  maxLength={500}
+                  placeholder="When would you go back?"
+                  value={value.best_time ?? ""}
+                  onChange={(e) =>
+                    setValue({ ...value, best_time: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Seating tip
+                <input
+                  maxLength={500}
+                  placeholder="Counter, patio, or a quiet corner?"
+                  value={value.seating ?? ""}
+                  onChange={(e) =>
+                    setValue({ ...value, seating: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Other tip
+              <input
+                maxLength={500}
+                value={value.tip ?? ""}
+                onChange={(e) => setValue({ ...value, tip: e.target.value })}
+              />
+            </label>
+            <label>
+              Review visibility
+              <select
+                value={value.friends ? "friends" : "private"}
+                onChange={(e) =>
+                  setValue({ ...value, friends: e.target.value === "friends" })
+                }
+              >
+                <option value="private">Private</option>
+                <option value="friends">Demo friends</option>
+              </select>
+            </label>
+          </>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}

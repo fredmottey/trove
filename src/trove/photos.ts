@@ -1,67 +1,52 @@
 import type { Place } from "./model";
 
-// Presentation-only metadata: existing browser saves and private rows need no migration.
-const photos: Record<string, { src: string; sourceUrl: string }> = {
+type Photo = {
+  src: string;
+  creator: string;
+  sourceUrl: string;
+  license: "CC BY 2.0" | "CC BY 4.0";
+};
+
+// Only openly licensed photos belong here. CC BY requires the credit shown on
+// the detail page. Restaurants without an entry use the neutral placeholder.
+// Full provenance: public/images/restaurants/sources.json.
+const photos: Record<string, Photo> = {
   daru: {
     src: "/images/restaurants/daru.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/daru",
-  },
-  lapis: {
-    src: "/images/restaurants/lapis.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/lapis",
-  },
-  "the-red-hen": {
-    src: "/images/restaurants/the-red-hen.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/the-red-hen",
+    creator: "Dclemens1971",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Daru_DC.jpg",
+    license: "CC BY 4.0",
   },
   "toki-underground": {
     src: "/images/restaurants/toki-underground.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/toki-underground",
+    creator: "angela n.",
+    sourceUrl: "https://www.flickr.com/photos/34517103@N00/6271573584",
+    license: "CC BY 2.0",
   },
   maketto: {
     src: "/images/restaurants/maketto.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/maketto",
-  },
-  sababa: {
-    src: "/images/restaurants/sababa.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/sababa",
-  },
-  "queen%E2%80%99s-english": {
-    src: "/images/restaurants/queens-english.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/queen%E2%80%99s-english",
+    creator: "Bex.Walton",
+    sourceUrl: "https://www.flickr.com/photos/7831824@N04/24959473961",
+    license: "CC BY 2.0",
   },
   "dauphine-s": {
     src: "/images/restaurants/dauphine-s.jpg",
+    creator: "Dclemens1971",
     sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/dauphine-s",
-  },
-  elle: {
-    src: "/images/restaurants/elle.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/elle",
-  },
-  "la-tejana": {
-    src: "/images/restaurants/la-tejana.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/la-tejana",
+      "https://commons.wikimedia.org/wiki/File:Dauphine%E2%80%99s_DC.jpg",
+    license: "CC BY 4.0",
   },
   "menya-hosaki": {
     src: "/images/restaurants/menya-hosaki.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/menya-hosaki",
+    creator: "Dclemens1971",
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:Menya_Hosaki.jpg",
+    license: "CC BY 4.0",
   },
-  zaytinya: {
-    src: "/images/restaurants/zaytinya.jpg",
-    sourceUrl:
-      "https://guide.michelin.com/en/district-of-columbia/washington-dc/restaurant/zaytinya",
-  },
+};
+
+export const licenseUrls: Record<Photo["license"], string> = {
+  "CC BY 2.0": "https://creativecommons.org/licenses/by/2.0/",
+  "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
 };
 
 export function photoForPlace(place: Pick<Place, "seed_key">) {
