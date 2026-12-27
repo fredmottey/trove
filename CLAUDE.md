@@ -22,5 +22,5 @@ npm run test:db      # full local Supabase tests; requires Docker
 - Shared data interfaces and validation live in `src/trove/model.ts`; sourced DC starter restaurants live in `src/trove/seeds.ts`.
 - Four optional 1–5 rating dimensions: food, ambiance, service, vibe. At least one is required to publish.
 - SQL migrations are additive and namespaced `trove_*`. Inspect the existing hosted project before applying migrations; preserve unrelated data and authentication settings.
-- Capacitor uses `dev.fredmottey.trove` and bundled `dist/` assets. Native platform directories are not checked in.
+- The iOS app is in `ios/` (`dev.fredmottey.trove`), with its shell in `src/trove/IosApp.tsx`. Build it with `npm run ios:build`; read `docs/ios-v1/PLAN.md` before changing it.
 - Repository: `fredmottey/trove`. Preserve uncommitted changes and upstream history.

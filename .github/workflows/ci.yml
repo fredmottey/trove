@@ -148,13 +148,17 @@ jobs:
       # Downloads Chromium only on a cache miss, but always installs OS libraries.
       - run: npx --no-install playwright install --with-deps chromium
       # The private-library tests log in as a disposable user in a local stack.
-      - run: npx --no-install supabase start -x "$SUPABASE_EXCLUDE"
+      # Mailpit stays on here: the sign-up test reads its one-time code from it.
+      - run: npx --no-install supabase start -x "${SUPABASE_EXCLUDE/mailpit,/}"
       - run: node scripts/test-local-env.mjs
       # Sourcing and testing in one step: shell variables don't survive between steps.
       - name: Browser smoke tests against disposable database
         run: |
           source /tmp/trove-test-env
           npm run test:e2e
+      # Same UI built as the iOS app, with fake native and backend responses.
+      - name: iOS mode browser tests
+        run: npm run test:e2e:ios
       - name: Test summary
         if: always() && hashFiles('reports/playwright.xml') != ''
         uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # v2.6
@@ -172,6 +176,28 @@ jobs:
             playwright-report
             test-results
           retention-days: 14
+
+  # Compiles the native app and share extension without signing. Not a deploy
+  # requirement: the website must not wait for the slower macOS runner.
+  ios:
+    needs: static
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:swift
+      - run: npm run ios:build
+        env:
+          ALLOW_NO_BACKEND: "1"
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 
   deploy:
     needs: [static, unit, supabase-db, playwright]

@@ -1,5 +1,6 @@
 import { ratingNames, dimensions, type Place, type Review } from "./model";
 import type { Social } from "./social";
+import { isIOS } from "./target";
 
 type Scores = Pick<Review, (typeof dimensions)[number]>;
 
@@ -82,7 +83,8 @@ export function PlaceRatings({
   );
   if (friends?.length)
     return <RatingBreakdown label="Friend ratings" reviews={friends} />;
-  const example = social && place.seed_key && examples[place.seed_key];
+  const example =
+    !isIOS && social && place.seed_key && examples[place.seed_key];
   if (example) {
     const [food, ambiance, service] = example;
     return (

@@ -1,4 +1,5 @@
 import type { Place } from "./model";
+import { isIOS } from "./target";
 
 type Photo = {
   src: string;
@@ -50,5 +51,5 @@ export const licenseUrls: Record<Photo["license"], string> = {
 };
 
 export function photoForPlace(place: Pick<Place, "seed_key">) {
-  return place.seed_key ? photos[place.seed_key] : undefined;
+  return !isIOS && place.seed_key ? photos[place.seed_key] : undefined;
 }

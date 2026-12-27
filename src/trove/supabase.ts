@@ -1,3 +1,4 @@
+import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 import { createClient } from "@supabase/supabase-js";
 import {
   placeSchema,
@@ -7,9 +8,22 @@ import {
   type Review,
 } from "./model";
 import { starterPlaces } from "./seeds";
+import { isIOS } from "./target";
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-export const supabase = url && key ? createClient(url, key) : null;
+// The iOS app keeps its session in the Keychain: web storage inside an app can be
+// cleared by the system and is not encrypted per app. SecureStorage already has
+// the getItem/setItem/removeItem shape Supabase expects.
+export const supabase =
+  url && key
+    ? createClient(
+        url,
+        key,
+        isIOS
+          ? { auth: { storage: SecureStorage, detectSessionInUrl: false } }
+          : undefined,
+      )
+    : null;
 type PlaceRow = Omit<Place, "review"> & {
   trove_reviews: Review | Review[] | null;
 };
@@ -18,6 +32,9 @@ export function mapPrivatePlace(row: PlaceRow): Place {
   const { trove_reviews, ...place } = row;
   return {
     ...place,
+    // Forms treat a missing value as undefined; the database returns null.
+    city: place.city ?? undefined,
+    region: place.region ?? undefined,
     review: Array.isArray(trove_reviews)
       ? (trove_reviews[0] ?? null)
       : trove_reviews,
@@ -37,7 +54,10 @@ export function privateLibrary(owner: string): Library {
         .eq("user_id", owner)
         .maybeSingle();
       check(me);
-      if (!member) throw Error("This account has not been invited to Trove.");
+      if (!member) {
+        const { error: join } = await client.rpc("trove_join");
+        check(join);
+      }
       const { data, error } = await client
         .from("trove_places")
         .select("*,trove_reviews(*)")
@@ -92,10 +112,12 @@ export function privateLibrary(owner: string): Library {
       }
     },
     async seed() {
-      const rows = starterPlaces().map(({ id, review, ...p }) => ({
-        ...p,
-        owner_id: owner,
-      }));
+      const rows = (isIOS ? [] : starterPlaces()).map(
+        ({ id, review, ...p }) => ({
+          ...p,
+          owner_id: owner,
+        }),
+      );
       const { error } = await client.from("trove_places").upsert(rows, {
         onConflict: "owner_id,seed_key",
         ignoreDuplicates: true,

@@ -11,6 +11,7 @@ const ciReporters: ReporterDescription[] = [
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  testIgnore: "ios-mode.spec.ts", // Runs against the iOS build instead.
   fullyParallel: false,
   workers: 1,
   // In CI, one retry turns an intermittent failure into a "flaky" result

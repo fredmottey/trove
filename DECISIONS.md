@@ -33,3 +33,8 @@
 - Departure from PRD import states: `pending`, `saved`, `dismissed`. There is no asynchronous processing step without automatic recognition.
 - Apple MapKit supplies live restaurant details. Only the Apple Place ID and text the user typed are stored.
 - Friends, collections, photo uploads and visit tips are not in the first iOS release.
+- Capacitor 8, not 9: version 9 needs Node 24 and a new SwiftUI app entry point, while this repo is on Node 22. The unused Android package was removed because it was still on version 7.
+- The iOS app has its own small shell (`src/trove/IosApp.tsx`) and shares forms, cards and filters with the web. `scripts/prepare-ios.mjs` fails the build if demo or test code reaches the app.
+- Swift that does not need Capacitor lives in `ios/App/TroveKit`, so it can be tested without a simulator.
+- Accounts are open once hosted sign-up is enabled. `trove_join()` creates the membership on first use, replacing manual inserts.
+- The share extension saves immediately and offers Undo, instead of asking for confirmation first. The restaurant is confirmed later in the app.

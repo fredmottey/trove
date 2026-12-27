@@ -12,6 +12,16 @@
 7. Invite the initial user in Supabase Auth. Insert its user UUID into `public.trove_members` as an administrator. Membership is not self-service, and with signup disabled only invited users have accounts; nonmembers have no Trove access.
 8. Add `trove.fredmottey.dev` to the Vercel project. Use exactly the DNS target Vercel returns in Cloudflare; start DNS-only and leave root-domain records unchanged. Verify TLS/domain status.
 
+## Opening sign-up (after the iOS v1 migration is deployed)
+
+Do these in order in the hosted Supabase dashboard. They replace the invite-only steps 6 and 7.
+
+1. Configure a custom SMTP sender. The built-in sender is only meant for testing.
+2. In Auth email templates, paste `supabase/templates/code.html` into both **Confirm signup** and **Magic Link**. Without this, people receive a link instead of the code the app asks for.
+3. Set the email code length to 6 and its expiry to 600 seconds.
+4. Turn on "Allow new users to sign up", and keep email confirmation on.
+5. Test with a new address: sign up, save a place, then delete the account.
+
 ## Local development and checks
 
 Use Node 22 (`nvm use`), then `npm ci` and `npm run dev` (port 8080). The browser-only demo needs no `.env`. To use a configured private project, copy `.env.example` to `.env.local` and set its public key.

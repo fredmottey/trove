@@ -1,6 +1,11 @@
 import { z } from "zod";
 export const dimensions = ["food", "ambiance", "service", "vibe"] as const;
-export const ratingNames = { food: "Food", ambiance: "Ambience", service: "Service", vibe: "Vibe" };
+export const ratingNames = {
+  food: "Food",
+  ambiance: "Ambience",
+  service: "Service",
+  vibe: "Vibe",
+};
 const score = z.number().int().min(1).max(5).nullable();
 export const reviewSchema = z
   .object({
@@ -49,6 +54,8 @@ export type Place = PlaceInput & {
   review: Review | null;
   recognition: string | null;
   verified_on: string | null;
+  place_provider?: string | null;
+  provider_place_id?: string | null;
   saved?: boolean;
   shared_at?: string;
   reviewed_at?: string;
