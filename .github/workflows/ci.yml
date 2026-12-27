@@ -175,7 +175,14 @@ jobs:
 
   deploy:
     needs: [static, unit, supabase-db, playwright]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # On main, `changes` is skipped. GitHub's default condition treats any skipped
+    # ancestor as a reason to skip this job too, even when every direct need
+    # passed. So we replace that default and check each result explicitly.
+    if: >-
+      !cancelled() &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.static.result == 'success' && needs.unit.result == 'success' &&
+      needs.supabase-db.result == 'success' && needs.playwright.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Secrets live on this environment, which only main may deploy to.
